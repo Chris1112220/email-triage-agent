@@ -3,6 +3,7 @@ import os
 import time
 
 from dotenv import load_dotenv
+from langsmith import traceable
 from google import genai
 from google.genai import types
 
@@ -69,6 +70,7 @@ def short_error(e: Exception) -> str:
     return f"{type(e).__name__}: {str(e).split('.')[0]}"
 
 
+@traceable(name="classify")
 def classify(state: EmailState) -> dict:
     if state.get("category"):  # already classified in a batch by run_real -> keep it
         return {"category": state["category"]}
@@ -129,6 +131,7 @@ def gemini_classify_batch(emails: list, model: str) -> list:
     return [a if a in CATEGORIES else "other" for a in cleaned]  # guardrail per email  # guardrail per email
 
 
+@traceable(name="classify_batch")
 def classify_batch(emails: list) -> list:
     # One Gemini call for the whole batch, with the same model fallback chain.
     if not os.environ.get("GEMINI_API_KEY"):
