@@ -24,9 +24,9 @@ flowchart LR
 
 | Node | What it does |
 |---|---|
-| `classify` | One of `job`, `bill`, `promo`, `spam`, `needs_reply` |
+| `classify` | One of `client`, `needs_reply`, `bill`, `receipt`, `alert`, `account`, `job`, `promo`, `spam`, `other` |
 | `label` | Maps the category to a Gmail label name |
-| `draft` | Writes a reply only for `job` / `needs_reply` from a real person |
+| `draft` | Writes a reply only for `client`, `job`, and `needs_reply` from a real person |
 | `approve` | Always returns `False`, so nothing is sent without a human |
 
 ## Reliability and guardrails
@@ -34,21 +34,26 @@ flowchart LR
 - **Model fallback chain:** `gemini-3.1-flash-lite` → `gemini-3.8-flash` → `gemini-3.7-flash` → keyword rules. A quota error (429) or overload (503) moves to the next model; the agent never crashes.
 - **Batching:** 5 emails per LLM call with JSON-mode output and length validation. That's 5x more emails per free-tier quota, and about 2 seconds per batch.
 - **Temperature 0** for consistent classifications.
-- **Safe defaults:** an unknown model answer becomes `needs_reply`, so a human sees it.
+- **Safe defaults:** an unknown model answer becomes `other`.
 - **No drafts to automated senders** (`noreply`, `mailer-daemon`, and similar).
 - **Logging:** every call prints the model used, latency, and the reason for any fallback.
 - **Secrets** live in `.env` (gitignored). Real emails used for evals are gitignored too.
 
+## Tracing
+
+LangSmith `@traceable` wraps the classify step only: `classify` and `classify_batch` in `app/nodes.py`. Draft, label, and approve are not traced. Tracing runs when LangSmith is configured in the environment; the commit does not add a live Cloud Run URL.
+
 ## Evals
 
-`app/save_eval_set.py` freezes a snapshot of real emails, and I labeled each one with the correct answer (ground truth). `app/run_eval.py` scores the classifier against it using the same code path as production.
+`app/save_eval_set.py` freezes a snapshot of real emails, and I labeled each one with the correct answer (ground truth). `app/run_eval.py` scores the classifier against it using the same code path as a real run. The eval set itself is gitignored.
 
 | Run | Change | Score |
 |---|---|---|
-| Baseline | Category names only | **6/10 (60%)** |
-| v2 | Added category definitions (security alerts are `needs_reply`, spam is scams only) | **10/10 (100%)** |
+| Baseline | Category names only (10-email set) | 6/10 (60%) |
+| v2 | Added category definitions (10-email set) | 10/10 (100%) |
+| v3 | 10 business-inbox categories, relabeled 15-email set | 14/15 (93%) |
 
-The failures were a prompt problem, not a model problem: the categories were never defined, so the model guessed that login alerts were spam. Next step: a larger, held-out eval set with job and personal emails to guard against overfitting.
+The v3 miss, per the Nov 22, 2026 tracing commit message, was an org admin-access email expected as `account` and classified as `alert`. The 14/15 figure is taken from commit messages; the eval file is not in the repo, so this score was not re-run here.
 
 ## API
 
@@ -70,7 +75,7 @@ pip install -r requirements.txt
 # add GEMINI_API_KEY=... to .env, and Gmail OAuth credentials.json
 python -m app.run_real            # triage the 10 newest emails
 python -m app.run_eval            # score against the eval set
-pytest -q                         # 10 tests, no API key needed
+pytest -q                         # 19 tests, no API key needed
 ```
 
 Runs daily at 8 AM via Windows Task Scheduler, logging to `logs/`.
@@ -97,12 +102,12 @@ gcloud run deploy email-triage --source . --region us-east1 \
 - Scales to zero when idle and is capped at one instance, with a billing budget alert, so it costs about nothing.
 ## Tests and CI
 
-10 pytest tests cover the approval gate, phishing, recruiter emails, automated senders, the model fallback chain (429 and 503 errors, junk answers), and the API (health, guardrail, 422 validation). GitHub Actions runs them on every push. With no API key in CI, the keyword fallback keeps the tests free and deterministic.
+19 pytest tests cover the approval gate, phishing, recruiter emails, automated senders, the model fallback chain (429 and 503 errors, junk answers), and the API (health, guardrail, 422 validation). GitHub Actions runs them on every push. With no API key in CI, the keyword fallback keeps the tests free and deterministic.
 
 ## Roadmap
 
 - ~~Containerize and deploy to Cloud Run~~ (done)
-- Apply labels in Gmail (currently read-only)
+- ~~Apply labels in Gmail~~ (done: add-only via `addLabelIds`, dry run by default, `--apply` to write)
 - Only process new emails since the last run
 - Human approval UI for drafts
 - Larger held-out eval set
