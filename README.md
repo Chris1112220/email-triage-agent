@@ -31,7 +31,7 @@ flowchart LR
 
 ## Reliability and guardrails
 
-- **Model fallback chain:** `gemini-3.1-flash-lite` → `gemini-3.8-flash` → `gemini-3.7-flash` → keyword rules. A quota error (429) or overload (503) moves to the next model; the agent never crashes.
+- **Model fallback chain:** `gemini-3.1-flash-lite`, then `gemini-3.8-flash`, then `gemini-3.7-flash`, then keyword rules. A quota error (429) or overload (503) moves to the next model; the agent never crashes.
 - **Batching:** 5 emails per LLM call with JSON-mode output and length validation. That's 5x more emails per free-tier quota, and about 2 seconds per batch.
 - **Temperature 0** for consistent classifications.
 - **Safe defaults:** an unknown model answer becomes `other`.
