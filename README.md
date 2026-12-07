@@ -6,6 +6,8 @@ An LLM agent that reads my Gmail, classifies each email, picks a label, and draf
 
 Built with **LangGraph**, **Gemini** (`google-genai`), the **Gmail API**, **FastAPI**, **pytest**, and **GitHub Actions**.
 
+![Labeled flow diagram of the email triage agent](docs/flow.png)
+
 ## How it works
 
 ```mermaid
